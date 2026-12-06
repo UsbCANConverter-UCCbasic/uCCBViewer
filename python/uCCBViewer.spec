@@ -31,10 +31,10 @@ excludes = [
 
 
 a = Analysis(
-    ['\\\\wsl.localhost\\Ubuntu\\home\\lj\\uCCBViewer\\python\\viewer_entry.py'],
-    pathex=['\\\\wsl.localhost\\Ubuntu\\home\\lj\\uCCBViewer\\python'],
+    [os.path.join(SPECPATH, 'viewer_entry.py')],
+    pathex=[SPECPATH],
     binaries=[],
-    datas=[('\\\\wsl.localhost\\Ubuntu\\home\\lj\\uCCBViewer\\python\\uccbviewer\\icons', 'uccbviewer/icons')],
+    datas=[(os.path.join(SPECPATH, 'uccbviewer', 'icons'), 'uccbviewer/icons')],
     hiddenimports=hiddenimports,
     hookspath=[],
     hooksconfig={},
@@ -64,5 +64,5 @@ exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
-    icon=['\\\\wsl.localhost\\Ubuntu\\home\\lj\\uCCBViewer\\python\\uccbviewer\\icons\\app.ico'],
+    icon=[os.path.join(SPECPATH, 'uccbviewer', 'icons', 'app.ico')],
 )
