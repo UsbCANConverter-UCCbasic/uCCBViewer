@@ -24,6 +24,12 @@ class CANMessage:
         self.data = bytes(data) if data is not None else b""
         self.extended = extended
         self.rtr = rtr
+        # uLC firmware 3.10+ with 'Z1': frame start in ms from the converter's
+        # timer, 0-59999 (wraps every 60 s); None when the line has no stamp
+        self.hw_ms = None
+        # reception time in ms on the PC clock (time.time() * 1000), set by
+        # USBtin when the frame is read; from hw_ms when available
+        self.rx_millis = None
 
     # ------------------------------------------------------------------
     # Construction
@@ -66,7 +72,15 @@ class CANMessage:
             # keep DLC, no payload (matches USBtinLIB behaviour)
             data = bytes(length)
 
-        return cls(id_, data, extended, rtr)
+        msg = cls(id_, data, extended, rtr)
+        # optional 4-digit timestamp after the data (SLCAN 'Z1')
+        rest = message[index:]
+        if len(rest) == 4:
+            try:
+                msg.hw_ms = int(rest, 16)
+            except ValueError:
+                pass
+        return msg
 
     # ------------------------------------------------------------------
     # Accessors (kept method-style for parity with the Java sources)

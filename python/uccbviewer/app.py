@@ -23,7 +23,7 @@ from .log_message import LogMessage, MessageType
 from .table_models import MonitorModel, format_id, format_data, format_dlc
 from .usbtin import USBtin, USBtinException, OpenMode
 
-VERSION = "2.7"
+VERSION = "2.8"
 
 # Build date/time, baked in by uCCBViewer.spec at build time.  Falls back to
 # "dev" when running straight from source (no _build_info.py present).
@@ -1208,16 +1208,21 @@ class UCCBViewer(tk.Tk):
         # drop that echo so a Send shows one OUT frame, not OUT + IN
         if self._is_self_echo(canmsg):
             return
+        # time of reception: from the converter's timer when it sends
+        # timestamps (uLC 3.10+), else when the reader thread got the line;
+        # not when this UI queue is drained (every 20 ms)
+        rx = canmsg.rx_millis if canmsg.rx_millis is not None else current_millis()
+        rx = int(round(rx))
         self.log_message(LogMessage(canmsg, None, MessageType.IN,
-                                    current_millis() - self.base_timestamp))
+                                    rx - self.base_timestamp))
         if self.filelogging:
             if self.fileloggingCSV:
                 s = "R" if canmsg.is_extended() else "r"
                 self._file_println("%d,%s,%d,%s" % (
-                    current_millis(), s, canmsg.get_id(),
+                    rx, s, canmsg.get_id(),
                     bytes_to_hex(canmsg.get_data())))
             else:
-                self._file_println("%d: R %s" % (current_millis(), str(canmsg)))
+                self._file_println("%d: R %s" % (rx, str(canmsg)))
 
         # mirror received payloads back into the matching LIN schedule row
         # (compare numerically: "1", "01", "0x1" all mean id 1)

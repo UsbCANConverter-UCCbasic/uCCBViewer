@@ -34,6 +34,8 @@ import serial
 
 from .can_message import CANMessage
 
+HW_TS_WRAP_MS = 60000  # 'Z1' timestamps: 0000-EA5F ms
+
 
 class USBtinException(Exception):
     """Raised on any protocol or serial error."""
@@ -71,6 +73,8 @@ class USBtin:
     def __init__(self):
         self._serial = None
         self.firmware_version = ""
+        self.hw_timestamps = False
+        self._ts_ref = None
         self.hardware_version = ""
         self.serial_number = ""
 
@@ -162,8 +166,25 @@ class USBtin:
     # ------------------------------------------------------------------
     # CAN channel handling
     # ------------------------------------------------------------------
+    def _supports_hw_timestamps(self):
+        """uLC (USB LIN Converter) firmware 3.10+ ('v030A') has 'Z1' timestamps."""
+        try:
+            return int(self.firmware_version, 16) >= 0x030A
+        except ValueError:
+            return False
+
     def open_can_channel(self, baudrate, mode):
         """Configure the bitrate, open the channel and start receiving."""
+        # frame times from the converter's 1 ms timer instead of the PC's
+        # arrival time (no USB / thread jitter); off again on close
+        self.hw_timestamps = False
+        self._ts_ref = None
+        if self._supports_hw_timestamps():
+            try:
+                self._transmit("Z1")
+                self.hw_timestamps = True
+            except USBtinException:
+                pass
         # 1) bitrate
         if baudrate in _STANDARD_BITRATES:
             self._transmit("S" + _STANDARD_BITRATES[baudrate])
@@ -186,6 +207,27 @@ class USBtin:
         self._stop_reader()
         if self._serial is not None:
             self._transmit("C")
+            if self.hw_timestamps:
+                # other programs expect plain frame lines
+                try:
+                    self._transmit("Z0")
+                except USBtinException:
+                    pass
+                self.hw_timestamps = False
+
+    def _rx_millis(self, canmsg, now_ms):
+        """Reception time in PC-clock ms. With a converter timestamp it is the
+        frame start from the converter's timer, placed on the PC clock at the
+        first frame; the 60 s wrap is resolved against the PC clock."""
+        ms = canmsg.hw_ms
+        if not self.hw_timestamps or ms is None:
+            return now_ms
+        if self._ts_ref is None:
+            self._ts_ref = (now_ms, ms)
+        ref_pc, ref_dev = self._ts_ref
+        expected = ref_dev + (now_ms - ref_pc)
+        ms += HW_TS_WRAP_MS * round((expected - ms) / HW_TS_WRAP_MS)
+        return ref_pc + (ms - ref_dev)
 
     @staticmethod
     def _calculate_btr(baudrate):
@@ -333,5 +375,6 @@ class USBtin:
                 canmsg = CANMessage.from_string(line)
             except (ValueError, IndexError):
                 return
+            canmsg.rx_millis = self._rx_millis(canmsg, time.time() * 1000.0)
             self._fire_message(canmsg)
         # 'z'/'Z' transmit acknowledgements and other responses are ignored

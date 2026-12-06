@@ -25,6 +25,10 @@ protocol as the original.
   working directory).
 - Right-click a trace row to Resend or Copy.
 - Classic / enhanced LIN checksum selection.
+- Reception times from the converter's 1 ms timer with uLC firmware 3.10+
+  (`Z1` frame timestamps, turned off again on disconnect): Trace times, Monitor
+  periods and log files show when the frame was on the bus, without USB or PC
+  jitter. Older firmware uses the PC clock as before.
 
 ## Install
 
